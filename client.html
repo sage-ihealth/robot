@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>物品识别 - LiveKit Vision Demo</title>
+    <script src="https://unpkg.com/livekit-client/dist/livekit-client.umd.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .container {
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            max-width: 900px;
+            width: 100%;
+            padding: 40px;
+        }
+
+        h1 {
+            color: #333;
+            text-align: center;
+            margin-bottom: 10px;
+            font-size: 2em;
+        }
+
+        .subtitle {
+            text-align: center;
+            color: #666;
+            margin-bottom: 30px;
+        }
+
+        .video-container {
+            position: relative;
+            background: #000;
+            border-radius: 10px;
+            overflow: hidden;
+            margin-bottom: 20px;
+            aspect-ratio: 16/9;
+        }
+
+        video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .controls {
+            display: flex;
+            gap: 15px;
+            justify-content: center;
+            flex-wrap: wrap;
+            margin-bottom: 20px;
+        }
+
+        button {
+            padding: 12px 30px;
+            font-size: 16px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.3s;
+            font-weight: 600;
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .btn-primary {
+            background: #667eea;
+            color: white;
+        }
+
+        .btn-primary:hover:not(:disabled) {
+            background: #5568d3;
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn-danger {
+            background: #f56565;
+            color: white;
+        }
+
+        .btn-danger:hover:not(:disabled) {
+            background: #e53e3e;
+            transform: translateY(-2px);
+        }
+
+        .status {
+            text-align: center;
+            padding: 15px;
+            background: #f7fafc;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            font-weight: 500;
+        }
+
+        .status.connected {
+            background: #c6f6d5;
+            color: #22543d;
+        }
+
+        .status.error {
+            background: #fed7d7;
+            color: #742a2a;
+        }
+
+        .instructions {
+            background: #edf2f7;
+            padding: 20px;
+            border-radius: 8px;
+            margin-top: 20px;
+        }
+
+        .instructions h3 {
+            color: #2d3748;
+            margin-bottom: 10px;
+        }
+
+        .instructions ol {
+            margin-left: 20px;
+            color: #4a5568;
+            line-height: 1.8;
+        }
+
+        .audio-indicator {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            background: rgba(102, 126, 234, 0.9);
+            color: white;
+            padding: 8px 15px;
+            border-radius: 20px;
+            font-size: 14px;
+            display: none;
+        }
+
+        .audio-indicator.active {
+            display: block;
+            animation: pulse 1.5s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+
+        @media (max-width: 768px) {
+            .container {
+                padding: 20px;
+            }
+            h1 {
+                font-size: 1.5em;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔍 智能物品识别</h1>
+        <p class="subtitle">通过摄像头识别你手里拿的物品</p>
+
+        <div class="status" id="status">
+            准备连接...
+        </div>
+
+        <div class="video-container">
+            <video id="localVideo" autoplay muted playsinline></video>
+            <div class="audio-indicator" id="audioIndicator">🎤 正在说话...</div>
+        </div>
+
+        <div class="controls">
+            <button id="connectBtn" class="btn-primary">连接并开始</button>
+            <button id="disconnectBtn" class="btn-danger" disabled>断开连接</button>
+        </div>
+
+        <div class="instructions">
+            <h3>使用说明：</h3>
+            <ol>
+                <li>点击"连接并开始"按钮</li>
+                <li>允许浏览器访问你的摄像头和麦克风</li>
+                <li>拿起一个物品对着摄像头</li>
+                <li>说："我手里拿的是什么？"或类似问题</li>
+                <li>AI助手会分析画面并告诉你答案</li>
+            </ol>
+        </div>
+    </div>
+
+    <script>
+        // 确保DOM加载完成后再执行
+        document.addEventListener('DOMContentLoaded', function() {
+            // 检查LiveKit客户端库是否加载
+            if (typeof LivekitClient === 'undefined') {
+                console.error('LiveKit客户端库未加载！请检查网络连接。');
+                document.getElementById('status').textContent = '❌ LiveKit客户端库加载失败，请刷新页面重试';
+                document.getElementById('status').className = 'status error';
+                return;
+            }
+
+            const { Room, RoomEvent, Track } = LivekitClient;
+
+            let room;
+            let localVideoTrack;
+            let localAudioTrack;
+
+            const connectBtn = document.getElementById('connectBtn');
+            const disconnectBtn = document.getElementById('disconnectBtn');
+            const statusDiv = document.getElementById('status');
+            const localVideo = document.getElementById('localVideo');
+            const audioIndicator = document.getElementById('audioIndicator');
+
+            // 检查元素是否存在
+            if (!connectBtn || !disconnectBtn || !statusDiv || !localVideo) {
+                console.error('页面元素未找到！', {
+                    connectBtn: !!connectBtn,
+                    disconnectBtn: !!disconnectBtn,
+                    statusDiv: !!statusDiv,
+                    localVideo: !!localVideo
+                });
+                return;
+            }
+
+            // 请替换为你的LiveKit服务器URL和Token
+            const LIVEKIT_URL = 'wss://bot-8f2t5p6r.livekit.cloud';
+
+            // 获取访问令牌的函数（实际应用中应该从后端获取）
+            async function getToken() {
+                // 这里需要从你的后端服务获取token
+                // 临时方案：在控制台手动生成token
+                const token = prompt('请输入LiveKit访问令牌（Token）：');
+                return token;
+            }
+
+            function updateStatus(message, type = '') {
+                console.log('updateStatus=====', message, type);
+                statusDiv.textContent = message;
+                statusDiv.className = 'status ' + type;
+            }
+
+            async function connect() {
+                console.log('connect函数被调用');
+                try {
+                    updateStatus('正在获取访问权限...', '');
+
+                    const token = await getToken();
+                    if (!token) {
+                        updateStatus('未提供访问令牌', 'error');
+                        return;
+                    }
+
+                    updateStatus('正在连接...', '');
+
+                    room = new Room();
+
+                    // 监听房间事件
+                    room.on(RoomEvent.Connected, () => {
+                        updateStatus('✅ 已连接！可以开始提问了', 'connected');
+                        connectBtn.disabled = true;
+                        disconnectBtn.disabled = false;
+                    });
+
+                    room.on(RoomEvent.Disconnected, () => {
+                        updateStatus('已断开连接', '');
+                        connectBtn.disabled = false;
+                        disconnectBtn.disabled = true;
+                    });
+
+                    room.on(RoomEvent.TrackSubscribed, (track, publication, participant) => {
+                        if (track.kind === Track.Kind.Audio) {
+                            const audioElement = track.attach();
+                            document.body.appendChild(audioElement);
+                        }
+                    });
+
+                    // 监听本地音频活动
+                    room.on(RoomEvent.LocalTrackPublished, (publication, participant) => {
+                        if (publication.kind === Track.Kind.Audio) {
+                            publication.track.on('audioPlaybackStarted', () => {
+                                audioIndicator.classList.add('active');
+                            });
+                            publication.track.on('audioPlaybackStopped', () => {
+                                audioIndicator.classList.remove('active');
+                            });
+                        }
+                    });
+
+                    // 连接到房间
+                    await room.connect(LIVEKIT_URL, token);
+
+                    // 启用摄像头和麦克风
+                    await room.localParticipant.enableCameraAndMicrophone();
+
+                    // 显示本地视频
+                    const videoTrack = Array.from(room.localParticipant.videoTrackPublications.values())[0];
+                    if (videoTrack?.track) {
+                        localVideo.srcObject = new MediaStream([videoTrack.track.mediaStreamTrack]);
+                    }
+
+                } catch (error) {
+                    console.error('连接错误:', error);
+                    updateStatus('连接失败: ' + error.message, 'error');
+                }
+            }
+
+            async function disconnect() {
+                if (room) {
+                    await room.disconnect();
+                    room = null;
+                    localVideo.srcObject = null;
+                    updateStatus('已断开连接', '');
+                }
+            }
+
+            // 绑定事件监听器
+            connectBtn.addEventListener('click', function(e) {
+                console.log('按钮被点击！');
+                e.preventDefault();
+                connect();
+            });
+            
+            disconnectBtn.addEventListener('click', function(e) {
+                e.preventDefault();
+                disconnect();
+            });
+
+            // 初始化完成
+            console.log('页面初始化完成，按钮已绑定事件');
+            updateStatus('准备就绪，点击"连接并开始"按钮', '');
+        });
+    </script>
+</body>
+</html>
