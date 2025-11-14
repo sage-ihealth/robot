@@ -3,7 +3,8 @@
     "allow": [
       "Bash(pip show:*)",
       "Bash(pip install:*)",
-      "Bash(python agent.py:*)"
+      "Bash(python agent.py:*)",
+      "Bash(python3:*)"
     ],
     "deny": [],
     "ask": []

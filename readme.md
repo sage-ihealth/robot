@@ -9,6 +9,8 @@
 - 🧠 GPT-4o视觉模型识别物品
 - 📱 支持手机浏览器访问
 - 🌐 基于WebRTC的低延迟通信
+- 🔐 内置Token生成工具，快速上手
+- 🛡️ 自动CDN故障切换，提升可靠性
 
 ## 系统架构
 
@@ -92,66 +94,51 @@ INFO:object-detection-agent:正在预热视觉识别模型...
 INFO:livekit-agents:Worker started
 ```
 
-### 步骤4：打开Web客户端
+### 步骤4：生成访问令牌（Token）
 
-1. 用浏览器打开 [client.html](client.html)（建议使用Chrome或Safari）
+使用项目自带的Token生成工具：
 
-2. 点击"连接并开始"按钮
+```bash
+python3 generate_token.py
+```
 
-3. 你需要一个访问令牌（Token）。有两种方式获取：
+这会生成一个24小时有效的访问令牌。你也可以自定义参数：
 
-**方式A：使用LiveKit CLI生成Token（推荐）**
+```bash
+# 自定义房间名、用户身份和有效期
+python3 generate_token.py --room my-room --identity user123 --hours 48
+```
+
+复制生成的Token（整个一长串字符），稍后会用到。
+
+**可选方式：使用LiveKit CLI**
 
 ```bash
 # 安装LiveKit CLI
 brew install livekit  # macOS
-# 或从 https://github.com/livekit/livekit-cli/releases 下载
 
 # 生成Token
 livekit-cli create-token \
   --api-key $LIVEKIT_API_KEY \
   --api-secret $LIVEKIT_API_SECRET \
-  --join --room my-room \
-  --identity user123 \
+  --join --room test-room \
+  --identity user \
   --valid-for 24h
 ```
 
-**方式B：创建后端Token服务（生产环境推荐）**
+### 步骤5：打开Web客户端
 
-创建 `token_server.py`：
+1. 用浏览器打开 [client.html](client.html)（建议使用Chrome或Safari）
 
-```python
-from livekit import api
-import os
-from dotenv import load_dotenv
+2. 点击"连接并开始"按钮
 
-load_dotenv()
+3. 在弹出的输入框中粘贴刚才生成的Token
 
-def create_token(room_name, participant_identity):
-    token = api.AccessToken(
-        os.getenv('LIVEKIT_API_KEY'),
-        os.getenv('LIVEKIT_API_SECRET')
-    )
-    token.with_identity(participant_identity)
-    token.with_name(participant_identity)
-    token.with_grants(api.VideoGrants(
-        room_join=True,
-        room=room_name,
-    ))
-    return token.to_jwt()
+4. 允许浏览器访问摄像头和麦克风
 
-if __name__ == '__main__':
-    token = create_token('my-room', 'user123')
-    print(token)
-```
+5. 等待连接成功，状态显示"✅ 已连接！可以开始提问了"
 
-运行：`python token_server.py`
-
-4. 将生成的Token粘贴到浏览器弹窗中
-
-5. 允许浏览器访问摄像头和麦克风
-
-### 步骤5：开始使用
+### 步骤6：开始使用
 
 1. 拿起一个物品对着摄像头
 2. 说："我手里拿的是什么？"
@@ -181,11 +168,23 @@ python3 -m http.server 8000
 
 ## 常见问题
 
+### Q: client.html显示"LiveKit客户端库加载失败"？
+A: 这通常是网络问题。页面会自动尝试备用CDN加载。如果仍然失败：
+- 检查网络连接
+- 尝试刷新页面
+- 检查浏览器控制台的详细错误信息
+
+### Q: generate_token.py报错"AttributeError: 'AccessToken' object has no attribute..."？
+A: 确保使用最新版本的livekit库：
+```bash
+pip install --upgrade livekit
+```
+
 ### Q: Agent无法连接到LiveKit服务器？
 A: 检查 `.env` 文件中的配置是否正确，确保URL格式为 `wss://...`
 
 ### Q: 客户端显示连接失败？
-A: 确保Token有效且未过期，检查LiveKit服务器是否正常运行
+A: 确保Token有效且未过期，检查LiveKit服务器是否正常运行，确认Agent服务已启动
 
 ### Q: AI无法识别物品？
 A: 确保摄像头画面清晰，光线充足，物品在画面中清晰可见
@@ -193,16 +192,21 @@ A: 确保摄像头画面清晰，光线充足，物品在画面中清晰可见
 ### Q: 想支持其他语言？
 A: 修改 [agent.py](agent.py:26) 中的系统提示词，将"请用中文回答"改为其他语言
 
+### Q: Token过期了怎么办？
+A: 重新运行 `python3 generate_token.py` 生成新的Token即可
+
 ## 项目结构
 
 ```
 ai_robot/
-├── agent.py           # LiveKit Agent主程序
-├── client.html        # Web客户端界面
-├── requirements.txt   # Python依赖
-├── .env.example      # 环境变量示例
-├── .env              # 实际配置（不要提交到Git）
-└── readme.md         # 本文档
+├── agent.py            # LiveKit Agent主程序
+├── client.html         # Web客户端界面
+├── generate_token.py   # Token生成工具
+├── requirements.txt    # Python依赖
+├── .env.example       # 环境变量示例
+├── .env               # 实际配置（不要提交到Git）
+├── QUICKSTART.md      # 快速开始指南
+└── README.md          # 本文档
 ```
 
 ## 进阶定制
@@ -227,6 +231,16 @@ ai_robot/
 - [LiveKit Agents文档](https://docs.livekit.io/agents/)
 - [LiveKit Vision功能](https://docs.livekit.io/agents/build/vision/)
 - [OpenAI GPT-4o文档](https://platform.openai.com/docs/models/gpt-4o)
+
+## 更新日志
+
+### 最近更新
+
+**2024年 - 稳定性改进**
+- ✅ 修复 `generate_token.py` 中的 `with_valid_for` 方法错误，改用正确的 `with_ttl()` API
+- ✅ 为 `client.html` 添加LiveKit库自动故障切换机制（unpkg → jsdelivr）
+- ✅ 改进客户端错误处理和用户提示信息
+- ✅ 更新文档，添加更详细的故障排除指南
 
 ## 许可证
 

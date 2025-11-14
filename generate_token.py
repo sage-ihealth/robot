@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 """
 生成LiveKit访问令牌的工具脚本
 用于测试客户端连接
@@ -46,10 +47,11 @@ def create_token(room_name: str = "test-room", identity: str = "user",
         can_publish=True,
         can_subscribe=True,
     ))
-    
-    # 设置有效期
-    token.with_valid_for(f"{valid_hours}h")
-    
+
+    # 设置有效期 (TTL in seconds)
+    from datetime import timedelta
+    token.with_ttl(timedelta(hours=valid_hours))
+
     return token.to_jwt()
 
 

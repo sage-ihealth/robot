@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>物品识别 - LiveKit Vision Demo</title>
-    <script src="https://unpkg.com/livekit-client/dist/livekit-client.umd.min.js"></script>
+    <script src="https://unpkg.com/livekit-client@2.5.9/dist/livekit-client.umd.min.js"></script>
     <style>
         * {
             margin: 0;
@@ -205,13 +205,37 @@
 
     <script>
         // 确保DOM加载完成后再执行
-        document.addEventListener('DOMContentLoaded', function() {
+        document.addEventListener('DOMContentLoaded', async function() {
             // 检查LiveKit客户端库是否加载
             if (typeof LivekitClient === 'undefined') {
-                console.error('LiveKit客户端库未加载！请检查网络连接。');
-                document.getElementById('status').textContent = '❌ LiveKit客户端库加载失败，请刷新页面重试';
-                document.getElementById('status').className = 'status error';
-                return;
+                console.error('LiveKit客户端库未加载！尝试使用备用CDN...');
+                document.getElementById('status').textContent = '⏳ 正在加载LiveKit库...';
+
+                // 尝试从备用CDN加载
+                try {
+                    await loadScriptFromCDN('https://cdn.jsdelivr.net/npm/livekit-client@2.5.9/dist/livekit-client.umd.min.js');
+                    if (typeof LivekitClient === 'undefined') {
+                        throw new Error('备用CDN也无法加载LiveKit库');
+                    }
+                    console.log('成功从备用CDN加载LiveKit库');
+                    document.getElementById('status').textContent = '准备就绪，点击"连接并开始"按钮';
+                } catch (error) {
+                    console.error('所有CDN都无法加载LiveKit库:', error);
+                    document.getElementById('status').textContent = '❌ LiveKit客户端库加载失败，请检查网络连接或刷新页面重试';
+                    document.getElementById('status').className = 'status error';
+                    return;
+                }
+            }
+
+            // 辅助函数：从CDN加载脚本
+            function loadScriptFromCDN(url) {
+                return new Promise((resolve, reject) => {
+                    const script = document.createElement('script');
+                    script.src = url;
+                    script.onload = () => resolve();
+                    script.onerror = () => reject(new Error(`Failed to load script: ${url}`));
+                    document.head.appendChild(script);
+                });
             }
 
             const { Room, RoomEvent, Track } = LivekitClient;
